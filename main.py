@@ -174,6 +174,28 @@ class Bot:
         self.hist[cd["asset"]].append(cd["c"])
 
 
+HOLD = '{"action":"hold"}\n'
+
+
+def parse_line(line):
+    """Parse one protocol line into the bot's short-key dict, or None when the
+    line is not a readable candle (any unreadable line is answered hold, so
+    the bot stays in lockstep whatever comes). Prices are decimal integer
+    strings in pBTC; the bot's internals use short keys o/c."""
+    try:
+        cd = json.loads(line)
+    except Exception:
+        return None
+    if not isinstance(cd, dict) or "asset" not in cd or "close" not in cd \
+            or "open" not in cd or "t" not in cd:
+        return None
+    try:
+        return {"asset": cd["asset"], "t": int(cd["t"]),
+                "o": int(cd["open"]), "c": int(cd["close"])}
+    except (TypeError, ValueError):
+        return None
+
+
 def main():
     bot = Bot()
     out = sys.stdout
@@ -181,24 +203,9 @@ def main():
         line = line.strip()
         if not line:
             continue
-        try:
-            cd = json.loads(line)
-        except Exception:
-            out.write('{"action":"hold"}\n')
-            out.flush()
-            continue
-        # Protocol keys are "open"/"close" (prices are decimal integer strings
-        # in pBTC). Normalise to ints; the bot's internals use short keys o/c.
-        if not isinstance(cd, dict) or "asset" not in cd or "close" not in cd \
-                or "open" not in cd or "t" not in cd:
-            out.write('{"action":"hold"}\n')
-            out.flush()
-            continue
-        try:
-            cd = {"asset": cd["asset"], "t": int(cd["t"]), "o": int(cd["open"]),
-                  "c": int(cd["close"])}
-        except (TypeError, ValueError):
-            out.write('{"action":"hold"}\n')
+        cd = parse_line(line)
+        if cd is None:
+            out.write(HOLD)
             out.flush()
             continue
         d = bot.decide(cd)
